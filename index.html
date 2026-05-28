@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>九九クイズ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: linear-gradient(135deg, #022c22 0%, #064e3b 50%, #065f46 100%); min-height: 100vh; }
+  .glow-correct { animation: glow 0.6s ease; box-shadow: 0 0 30px #84cc16; }
+  .shake-wrong { animation: shake 0.4s ease; box-shadow: 0 0 30px #ef4444; }
+  @keyframes glow { 0%,100%{background-color: rgba(132,204,22,0.1);} 50%{background-color: rgba(132,204,22,0.4);} }
+  @keyframes shake { 0%,100%{transform: translateX(0);} 25%{transform: translateX(-8px);} 75%{transform: translateX(8px);} }
+</style>
+</head>
+<body class="text-lime-100 font-sans">
+<main class="max-w-md mx-auto p-6">
+  <header class="mb-6 text-center">
+    <h1 class="text-4xl font-bold text-lime-300 drop-shadow">九九クイズ</h1>
+    <p class="text-emerald-300/80 text-sm mt-1">10 問 1 セット・スコアと苦手問題を記録</p>
+  </header>
+
+  <section id="quizCard" class="bg-emerald-950/70 backdrop-blur rounded-2xl p-6 shadow-2xl border border-emerald-700/40 transition">
+    <div class="flex justify-between text-sm mb-4 text-emerald-300">
+      <div>問題: <span id="qNum" class="font-bold text-lime-300">1</span> / 10</div>
+      <div>スコア: <span id="score" class="font-bold text-lime-300">0</span></div>
+    </div>
+
+    <div class="text-center my-8">
+      <div id="question" class="text-6xl font-extrabold text-lime-200 tracking-wider">- × -</div>
+    </div>
+
+    <form id="answerForm" class="flex gap-2" autocomplete="off">
+      <input id="answerInput" type="number" inputmode="numeric" min="0" max="999" class="flex-1 bg-emerald-900/60 border border-emerald-600 rounded-lg px-4 py-3 text-2xl text-center text-lime-100 placeholder-emerald-500 focus:outline-none focus:ring-2 focus:ring-lime-400" placeholder="答え" aria-label="答えの数値を入力" />
+      <button type="submit" class="bg-lime-400 hover:bg-lime-300 text-emerald-950 font-bold px-6 rounded-lg transition" aria-label="答えを送信">送信</button>
+    </form>
+
+    <div id="result" class="mt-4 text-center text-lg font-bold min-h-[1.75rem]" role="status" aria-live="polite"></div>
+
+    <button id="startBtn" class="mt-4 w-full bg-emerald-600 hover:bg-emerald-500 text-emerald-50 font-bold py-3 rounded-lg shadow transition" aria-label="新しい 10 問セットを開始">新しいセット開始</button>
+  </section>
+
+  <section class="bg-emerald-950/70 backdrop-blur rounded-2xl p-4 mt-4 border border-emerald-700/40">
+    <h2 class="text-lg font-bold text-lime-300 mb-2">苦手問題ランキング</h2>
+    <ol id="weakList" class="text-sm space-y-1 text-emerald-200" aria-live="polite"></ol>
+    <button id="clearStats" class="mt-3 text-xs text-emerald-400 hover:text-lime-300 underline" aria-label="統計をリセット">統計クリア</button>
+  </section>
+
+  <footer class="text-center text-xs text-emerald-500/70 mt-6">localStorage: multiplication-quiz:stats</footer>
+</main>
+
+<script>
+  const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+  const STATS_KEY = 'multiplication-quiz:stats';
+  let stats = JSON.parse(localStorage.getItem(STATS_KEY) || '{}');
+
+  const qEl = document.getElementById('question');
+  const ansEl = document.getElementById('answerInput');
+  const resEl = document.getElementById('result');
+  const qNum = document.getElementById('qNum');
+  const scoreEl = document.getElementById('score');
+  const card = document.getElementById('quizCard');
+  const weakList = document.getElementById('weakList');
+
+  let current = null;
+  let qIndex = 0;
+  let score = 0;
+  let active = false;
+
+  function newProblem() {
+    const a = 1 + Math.floor(Math.random() * 9);
+    const b = 1 + Math.floor(Math.random() * 9);
+    current = { a, b, ans: a * b };
+    qEl.textContent = `${a} × ${b}`;
+    ansEl.value = '';
+    ansEl.focus();
+  }
+
+  function startSet() {
+    qIndex = 0;
+    score = 0;
+    active = true;
+    scoreEl.textContent = '0';
+    qNum.textContent = '1';
+    resEl.textContent = '';
+    newProblem();
+  }
+
+  function submit(e) {
+    e.preventDefault();
+    if (!active) return;
+    const v = Number(ansEl.value);
+    if (Number.isNaN(v) || ansEl.value === '') return;
+    qIndex++;
+    qNum.textContent = String(qIndex);
+    const key = `${current.a}x${current.b}`;
+    if (!stats[key]) stats[key] = { correct: 0, wrong: 0 };
+    if (v === current.ans) {
+      stats[key].correct++;
+      score++;
+      scoreEl.textContent = String(score);
+      resEl.textContent = `正解！ (${current.a} × ${current.b} = ${current.ans})`;
+      resEl.className = 'mt-4 text-center text-lg font-bold min-h-[1.75rem] text-lime-300';
+      card.classList.remove('shake-wrong'); void card.offsetWidth; card.classList.add('glow-correct');
+    } else {
+      stats[key].wrong++;
+      resEl.textContent = `不正解。正解は ${current.ans}（${current.a} × ${current.b}）`;
+      resEl.className = 'mt-4 text-center text-lg font-bold min-h-[1.75rem] text-red-300';
+      card.classList.remove('glow-correct'); void card.offsetWidth; card.classList.add('shake-wrong');
+    }
+    localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+    refreshWeak();
+    if (qIndex >= 10) {
+      active = false;
+      qEl.textContent = '完了';
+      resEl.textContent = `セット終了！スコア ${score} / 10`;
+      resEl.className = 'mt-4 text-center text-lg font-bold min-h-[1.75rem] text-lime-300';
+      return;
+    }
+    setTimeout(() => { card.classList.remove('glow-correct','shake-wrong'); newProblem(); }, 700);
+  }
+
+  function refreshWeak() {
+    const entries = Object.entries(stats)
+      .map(([k, v]) => {
+        const total = v.correct + v.wrong;
+        const wrongRate = total ? v.wrong / total : 0;
+        return { k, wrong: v.wrong, total, rate: wrongRate };
+      })
+      .filter(e => e.wrong > 0)
+      .sort((a,b) => b.wrong - a.wrong || b.rate - a.rate)
+      .slice(0, 5);
+    weakList.innerHTML = '';
+    if (entries.length === 0) {
+      const li = document.createElement('li');
+      li.textContent = '（まだデータがありません）';
+      li.className = 'text-emerald-500/70';
+      weakList.appendChild(li);
+      return;
+    }
+    entries.forEach((e, i) => {
+      const li = document.createElement('li');
+      const [a, b] = e.k.split('x');
+      const ratePct = Math.round(e.rate * 100);
+      li.textContent = `${i+1}. ${a} × ${b} — 誤答 ${e.wrong} 回 / ${e.total} 回中 (${ratePct}%)`;
+      weakList.appendChild(li);
+    });
+  }
+
+  document.getElementById('answerForm').addEventListener('submit', submit);
+  document.getElementById('startBtn').addEventListener('click', startSet);
+  document.getElementById('clearStats').addEventListener('click', () => {
+    if (!confirm('統計をすべて消去しますか？')) return;
+    stats = {};
+    localStorage.removeItem(STATS_KEY);
+    refreshWeak();
+  });
+
+  refreshWeak();
+  startSet();
+</script>
+</body>
+</html>
